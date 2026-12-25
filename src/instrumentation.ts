@@ -65,11 +65,23 @@ export async function register() {
       await sql`UPDATE shop_settings SET auto_open_time = '05:30' WHERE id = 'current'`
     }
 
-    // 伺服器端排程器：每分鐘檢查自動開 / 關店（廚房平板不一定開著也能準時生效）
+    // 一次性調價的執行紀錄（避免重複套用）
+    await sql`
+      CREATE TABLE IF NOT EXISTS price_updates (
+        id TEXT PRIMARY KEY,
+        applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `
+
+    // 伺服器端排程器：每分鐘檢查自動開 / 關店與排程調價（廚房平板不一定開著也能準時生效）
     const g = globalThis as unknown as { __shopScheduler?: ReturnType<typeof setInterval> }
     if (!g.__shopScheduler) {
       const { getCurrentShopSettings } = await import('./lib/shop')
-      const tick = () => { getCurrentShopSettings().catch((e) => console.error('shop scheduler error:', e)) }
+      const { applyScheduledPrices } = await import('./lib/scheduledPrices')
+      const tick = () => {
+        applyScheduledPrices().catch((e) => console.error('price scheduler error:', e))
+        getCurrentShopSettings().catch((e) => console.error('shop scheduler error:', e))
+      }
       g.__shopScheduler = setInterval(tick, 60_000)
       tick()  // 啟動時先跑一次
     }

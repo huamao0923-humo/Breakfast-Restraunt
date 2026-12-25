@@ -176,16 +176,24 @@ function MenuContent() {
 
   const { items, addItem, removeItem, updateQty, replaceOptions, clearCart, total } = useCart()
 
+  // 開店時、從背景切回頁面時都重抓菜單，避免隔夜沒關的頁面用舊價格點餐
   useEffect(() => {
-    fetch('/api/menu')
-      .then(r => r.json())
-      .then((data: MenuCategory[]) => {
-        setMenuData(data)
-        if (data.length > 0) setActiveCategory(data[0].category)
-      })
-      .catch(() => setMenuData([]))
-      .finally(() => setMenuLoading(false))
-  }, [])
+    const load = () => {
+      fetch('/api/menu')
+        .then(r => r.ok ? r.json() : Promise.reject(r))
+        .then((data: MenuCategory[]) => {
+          setMenuData(data)
+          if (data.length > 0) setActiveCategory(prev => prev || data[0].category)
+        })
+        .catch(() => {})
+        .finally(() => setMenuLoading(false))
+    }
+    const onVisible = () => { if (document.visibilityState === 'visible') load() }
+
+    load()
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [shop.isOpen])
 
   useEffect(() => {
     try {
